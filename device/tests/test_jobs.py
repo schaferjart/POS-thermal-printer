@@ -83,7 +83,7 @@ def test_showmemo_drawing_prints_from_data_url():
     drawing = jobs.render(CFG, "showmemo", {**base, "kind": "drawing"}).images
     artwork = jobs.render(CFG, "showmemo", base).images
     assert len(drawing) == 1
-    # No catalogue number band and no "Untitled" line: a shorter card.
+    # No catalogue number band: a shorter card.
     assert drawing[0].height < artwork[0].height
 
 
@@ -121,7 +121,7 @@ def test_drawing_is_signed_and_stamped_where_it_was_made(monkeypatch):
     jobs.render(CFG, "showmemo", {**base, "ip": "81.6.39.1", "artist": "Jo"}, _png())
     assert seen["work"]["Artist"] == "Jo"
     jobs.render(CFG, "showmemo", base, _png())
-    assert seen["work"]["Artist"] == "Unknown"
+    assert seen["work"]["Artist"] == ""          # the title already says Unknown
 
 
 def test_escpos_bytes_scale_and_cut():

@@ -14,8 +14,8 @@ Payloads (all fields optional unless marked):
             caption_position (above|below), caption_size, + image options
   showmemo  object_id*, image_url*, title, artist, date, times_before
             (times_before is added by send_print), kind (drawing: a visitor's
-            own sheet, sent inline as a data: URL; no catalogue number and no
-            "Untitled"; signed with `artist`, else the sender's `ip` (added
+            own sheet, sent inline as a data: URL; no catalogue number, and
+            titled "Unknown" when it has no title; signed with `artist`, else the sender's `ip` (added
             by send_print), and stamped with the time and weather where that
             address or the browser's `timezone` is)
 image_url is http(s), or a base64 data:image/... URL for a picture that has
@@ -234,9 +234,10 @@ def showmemo_card(cfg, payload, data=None) -> Plan:
             "Kind": payload.get("kind")}
     where = None
     if work["Kind"] == "drawing":
-        # An unsigned drawing is signed with where it came from.
+        # An unsigned drawing is signed with where it came from. With no
+        # address either, the "Unknown" title says it all: no second one.
         ip = showmemo.public_ip(payload.get("ip"))
-        work["Artist"] = work["Artist"] or ip or "Unknown"
+        work["Artist"] = work["Artist"] or ip or ""
         where = showmemo.locate(ip, payload.get("timezone"))
     raw = _image_bytes(payload, data)
     sm = cfg.get("showmemo", {})

@@ -218,9 +218,9 @@ def render(work: dict, art: Image.Image, stamp: str, variant: str = "title",
     qr = qr_for(work["ObjectID"])
     probe = ImageDraw.Draw(Image.new("L", (8, 8)))
     # A visitor's drawing is not a catalogued work: it has no ObjectID worth
-    # printing, and an empty title stays empty rather than becoming "Untitled".
+    # printing, and without a title it is "Unknown" rather than "Untitled".
     drawing = work.get("Kind") == "drawing"
-    title = work.get("Title") or ("" if drawing else "Untitled")
+    title = work.get("Title") or ("Unknown" if drawing else "Untitled")
     artist = work.get("Artist") or ""
     date = work.get("Date") or ""
     lead = piece is None or piece[0] == 1
