@@ -13,12 +13,18 @@ Payloads (all fields optional unless marked):
             (separate|single), gap, padding, pause, caption,
             caption_position (above|below), caption_size, + image options
   showmemo  object_id*, image_url*, title, artist, date, times_before
-            (times_before is added by send_print)
+            (times_before is added by send_print), kind (drawing: a visitor's
+            own sheet, sent inline as a data: URL; no catalogue number and no
+            "Untitled")
+image_url is http(s), or a base64 data:image/... URL for a picture that has
+no address (send_print caps the whole payload at 64 KB).
 The print page sends the image itself instead of image_url.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import io
 import os
 import urllib.request
@@ -67,9 +73,22 @@ def _bool(v, default=True):
     return str(v).lower() not in ("0", "false", "no", "off")
 
 
+def _inline(url: str) -> bytes:
+    """The picture carried in a data:image/...;base64 URL."""
+    head, sep, body = url.partition(",")
+    if not sep or not head.endswith(";base64"):
+        raise ValueError("image_url data: URL must be base64")
+    try:
+        return base64.b64decode(body, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("image_url data: URL is not valid base64")
+
+
 def fetch(url: str) -> bytes:
+    if isinstance(url, str) and url.startswith("data:image/"):
+        return _inline(url)
     if not isinstance(url, str) or not url.startswith(("https://", "http://")):
-        raise ValueError("image_url must be an http(s) URL")
+        raise ValueError("image_url must be an http(s) or data:image URL")
     # Some image hosts (MoMA's media server) 403 without a browser User-Agent.
     req = urllib.request.Request(url, headers={
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -209,7 +228,8 @@ def showmemo_card(cfg, payload, data=None) -> Plan:
     if oid is None or not str(oid).isdigit():
         raise ValueError("showmemo needs a numeric object_id")
     work = {"ObjectID": int(oid), "Title": payload.get("title"),
-            "Artist": payload.get("artist"), "Date": payload.get("date")}
+            "Artist": payload.get("artist"), "Date": payload.get("date"),
+            "Kind": payload.get("kind")}
     raw = _image_bytes(payload, data)
     sm = cfg.get("showmemo", {})
     # The nth download of a work prints it in n strips (see showmemo.py).

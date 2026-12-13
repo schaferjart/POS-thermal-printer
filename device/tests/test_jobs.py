@@ -1,5 +1,6 @@
 """Every template renders, and the ESC/POS output is a printable job."""
 
+import base64
 import io
 
 import pytest
@@ -63,6 +64,27 @@ def test_bad_payloads_raise(bad):
 def test_fetch_rejects_non_http():
     with pytest.raises(ValueError):
         jobs.fetch("file:///etc/passwd")
+
+
+def test_fetch_reads_inline_image():
+    png = _png(40, 30)
+    url = "data:image/png;base64," + base64.b64encode(png).decode()
+    assert jobs.fetch(url) == png
+    for bad in ("data:image/png,rawbytes", "data:image/png;base64,***",
+                "data:text/html;base64,PGI+"):
+        with pytest.raises(ValueError):
+            jobs.fetch(bad)
+
+
+def test_showmemo_drawing_prints_from_data_url():
+    url = "data:image/png;base64," + base64.b64encode(_png(576, 400)).decode()
+    base = {"object_id": 24016319, "artist": "Unknown", "title": "",
+            "date": "13 December 2026", "image_url": url}
+    drawing = jobs.render(CFG, "showmemo", {**base, "kind": "drawing"}).images
+    artwork = jobs.render(CFG, "showmemo", base).images
+    assert len(drawing) == 1
+    # No catalogue number band and no "Untitled" line: a shorter card.
+    assert drawing[0].height < artwork[0].height
 
 
 def test_escpos_bytes_scale_and_cut():
