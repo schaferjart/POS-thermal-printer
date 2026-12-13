@@ -76,52 +76,23 @@ def test_fetch_reads_inline_image():
             jobs.fetch(bad)
 
 
-def test_showmemo_drawing_prints_from_data_url():
-    url = "data:image/png;base64," + base64.b64encode(_png(576, 400)).decode()
-    base = {"object_id": 24016319, "artist": "Unknown", "title": "",
-            "date": "13 December 2026", "image_url": url}
-    drawing = jobs.render(CFG, "showmemo", {**base, "kind": "drawing"}).images
-    artwork = jobs.render(CFG, "showmemo", base).images
-    assert len(drawing) == 1
-    # No catalogue number band and no "Untitled" line: a shorter card.
-    assert drawing[0].height < artwork[0].height
-
-
-def test_drawing_is_signed_and_stamped_where_it_was_made(monkeypatch):
+def test_showmemo_card_from_data_url_with_own_stamp(monkeypatch):
     import showmemo
-    from zoneinfo import ZoneInfo
-    calls = []
-
-    def fake(url, timeout=20):
-        calls.append(url)
-        if "ipwho.is" in url:
-            return {"success": True, "latitude": 47.37, "longitude": 8.55,
-                    "timezone": {"id": "Europe/Zurich"}}
-        if "geocoding" in url:
-            return {"results": [{"latitude": 35.68, "longitude": 139.69}]}
-        return {"current": {"temperature_2m": 3.2, "weather_code": 3}}
-
-    monkeypatch.setattr(showmemo, "_get_json", fake)
-    assert showmemo.locate("81.6.39.1", "Asia/Tokyo") == ((47.37, 8.55), ZoneInfo("Europe/Zurich"))
-    # No usable address: the browser's time zone names the city.
-    for ip in (None, "10.0.0.7", "not an ip"):
-        assert showmemo.locate(ip, "Asia/Tokyo") == ((35.68, 139.69), ZoneInfo("Asia/Tokyo"))
-    assert showmemo.locate(None, "../etc/passwd") is None
-    assert showmemo.locate(None, None) is None
-
+    monkeypatch.setattr(showmemo, "stamp_text", lambda: "MoMA moment")
     seen = {}
     real = showmemo.make_pieces
     monkeypatch.setattr(showmemo, "make_pieces",
                         lambda work, *a, **k: seen.update(work=work, stamp=a[1]) or real(work, *a, **k))
-    base = {"object_id": 7, "kind": "drawing", "date": "13 December 2026",
-            "timezone": "Europe/Zurich"}
-    jobs.render(CFG, "showmemo", {**base, "ip": "81.6.39.1"}, _png())
-    assert seen["work"]["Artist"] == "81.6.39.1" and "3°C, Overcast" in seen["stamp"]
-    assert any("latitude=47.37" in u for u in calls)
-    jobs.render(CFG, "showmemo", {**base, "ip": "81.6.39.1", "artist": "Jo"}, _png())
-    assert seen["work"]["Artist"] == "Jo"
-    jobs.render(CFG, "showmemo", base, _png())
-    assert seen["work"]["Artist"] == "Unknown"
+    url = "data:image/png;base64," + base64.b64encode(_png(576, 400)).decode()
+    base = {"object_id": 24016319, "artist": "Jo", "title": "Dog",
+            "date": "13 December 2026", "image_url": url}
+    numbered = jobs.render(CFG, "showmemo", base).images
+    assert seen["stamp"] == "MoMA moment" and seen["work"]["ShowID"] is True
+    plain = jobs.render(CFG, "showmemo", {**base, "show_id": False,
+                                          "stamp": "Winter 2026,\n 13:19, 4°C"}).images
+    assert seen["stamp"] == "Winter 2026, 13:19, 4°C"      # one line, as sent
+    # No catalogue number band: a shorter card.
+    assert len(plain) == 1 and plain[0].height < numbered[0].height
 
 
 def test_escpos_bytes_scale_and_cut():
