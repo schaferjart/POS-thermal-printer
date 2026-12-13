@@ -55,6 +55,7 @@ def test_network_without_iw(monkeypatch):
 
 
 def test_one_slip_per_change_and_port_80_handover(monkeypatch, slips):
+    monkeypatch.setattr(printerd, "uptime", lambda: 9999.0)   # long past the boot window
     clock = [1_000_000.0]
     monkeypatch.setattr(printerd.time, "time", lambda: clock[0])
     monkeypatch.setattr(printerd, "_hotspot_since", None)

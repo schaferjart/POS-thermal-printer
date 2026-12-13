@@ -15,7 +15,9 @@ Payloads (all fields optional unless marked):
   showmemo  object_id*, image_url*, title, artist, date, times_before
             (times_before is added by send_print), kind (drawing: a visitor's
             own sheet, sent inline as a data: URL; no catalogue number and no
-            "Untitled")
+            "Untitled"; signed with `artist`, else the sender's `ip` (added
+            by send_print), and stamped with the time and weather where that
+            address or the browser's `timezone` is)
 image_url is http(s), or a base64 data:image/... URL for a picture that has
 no address (send_print caps the whole payload at 64 KB).
 The print page sends the image itself instead of image_url.
@@ -230,13 +232,19 @@ def showmemo_card(cfg, payload, data=None) -> Plan:
     work = {"ObjectID": int(oid), "Title": payload.get("title"),
             "Artist": payload.get("artist"), "Date": payload.get("date"),
             "Kind": payload.get("kind")}
+    where = None
+    if work["Kind"] == "drawing":
+        # An unsigned drawing is signed with where it came from.
+        ip = showmemo.public_ip(payload.get("ip"))
+        work["Artist"] = work["Artist"] or ip or "Unknown"
+        where = showmemo.locate(ip, payload.get("timezone"))
     raw = _image_bytes(payload, data)
     sm = cfg.get("showmemo", {})
     # The nth download of a work prints it in n strips (see showmemo.py).
     n = _num(payload, "times_before", 0, int, 0) + 1
     if sm.get("max_pieces"):
         n = min(n, int(sm["max_pieces"]))
-    pieces = showmemo.make_pieces(work, raw, showmemo.stamp_text(), n, sm.get("variant", "id"))
+    pieces = showmemo.make_pieces(work, raw, showmemo.stamp_text(where=where), n, sm.get("variant", "id"))
     return Plan([card for card, _note in pieces])
 
 
