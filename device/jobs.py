@@ -13,11 +13,9 @@ Payloads (all fields optional unless marked):
             (separate|single), gap, padding, pause, caption,
             caption_position (above|below), caption_size, + image options
   showmemo  object_id*, image_url*, title, artist, date, times_before
-            (times_before is added by send_print), kind (drawing: a visitor's
-            own sheet, sent inline as a data: URL; no catalogue number and no
-            "Untitled"; signed with `artist`, else the sender's `ip` (added
-            by send_print), and stamped with the time and weather where that
-            address or the browser's `timezone` is)
+            (times_before is added by send_print), stamp (the line under the
+            date; default: season, time and weather at MoMA), show_id (false
+            leaves the object_id off the card)
 image_url is http(s), or a base64 data:image/... URL for a picture that has
 no address (send_print caps the whole payload at 64 KB).
 The print page sends the image itself instead of image_url.
@@ -231,20 +229,16 @@ def showmemo_card(cfg, payload, data=None) -> Plan:
         raise ValueError("showmemo needs a numeric object_id")
     work = {"ObjectID": int(oid), "Title": payload.get("title"),
             "Artist": payload.get("artist"), "Date": payload.get("date"),
-            "Kind": payload.get("kind")}
-    where = None
-    if work["Kind"] == "drawing":
-        # An unsigned drawing is signed with where it came from.
-        ip = showmemo.public_ip(payload.get("ip"))
-        work["Artist"] = work["Artist"] or ip or "Unknown"
-        where = showmemo.locate(ip, payload.get("timezone"))
+            "ShowID": _bool(payload.get("show_id"))}
+    # The sender may supply the stamp line; otherwise it is the moment at MoMA.
+    stamp = " ".join(str(payload.get("stamp") or "").split())[:160] or showmemo.stamp_text()
     raw = _image_bytes(payload, data)
     sm = cfg.get("showmemo", {})
     # The nth download of a work prints it in n strips (see showmemo.py).
     n = _num(payload, "times_before", 0, int, 0) + 1
     if sm.get("max_pieces"):
         n = min(n, int(sm["max_pieces"]))
-    pieces = showmemo.make_pieces(work, raw, showmemo.stamp_text(where=where), n, sm.get("variant", "id"))
+    pieces = showmemo.make_pieces(work, raw, stamp, n, sm.get("variant", "id"))
     return Plan([card for card, _note in pieces])
 
 
