@@ -10,8 +10,11 @@ Two layouts, both without a separator rule:
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
 import os
+import re
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -74,18 +77,69 @@ def season(dt: datetime) -> str:
     return ("Winter", "Spring", "Summer", "Autumn")[((dt.month % 12) // 3)]
 
 
-def weather_now() -> tuple[float, str]:
-    url = (f"https://api.open-meteo.com/v1/forecast?latitude={MOMA[0]}"
-           f"&longitude={MOMA[1]}&current=temperature_2m,weather_code"
-           f"&timezone=America%2FNew_York")
-    cur = json.load(urllib.request.urlopen(url, timeout=20))["current"]
+def _get_json(url: str, timeout: int = 20):
+    return json.load(urllib.request.urlopen(url, timeout=timeout))
+
+
+def weather_now(coords: tuple[float, float] = MOMA) -> tuple[float, str]:
+    url = (f"https://api.open-meteo.com/v1/forecast?latitude={coords[0]}"
+           f"&longitude={coords[1]}&current=temperature_2m,weather_code")
+    cur = _get_json(url)["current"]
     return cur["temperature_2m"], WMO.get(cur["weather_code"], "—")
 
 
-def stamp_text(dt: datetime | None = None) -> str:
-    dt = dt or datetime.now(ZoneInfo("America/New_York"))
+def public_ip(value) -> str | None:
+    """The address as text if it is a real, public one; else None."""
     try:
-        temp, sky = weather_now()
+        ip = ipaddress.ip_address(str(value).strip())
+    except ValueError:
+        return None
+    return str(ip) if ip.is_global else None
+
+
+def _zone(name) -> ZoneInfo | None:
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_+\-/]{1,64}", name):
+        return None
+    try:
+        return ZoneInfo(name)
+    except Exception:
+        return None
+
+
+def locate(ip=None, timezone=None):
+    """Where and when a visitor is: ((lat, lon), ZoneInfo), or None.
+
+    A drawing is stamped with its maker's moment, not MoMA's. The address the
+    print came from places it best; failing that, the browser's time zone names
+    a city ("Europe/Zurich") that is close enough for the weather. Either
+    lookup can fail - the caller then falls back to the museum."""
+    ip = public_ip(ip)
+    if ip:
+        try:
+            r = _get_json(f"https://ipwho.is/{ip}", timeout=10)
+            zone = _zone((r.get("timezone") or {}).get("id")) or _zone(timezone)
+            if r.get("success") and zone:
+                return (float(r["latitude"]), float(r["longitude"])), zone
+        except Exception:
+            pass
+    zone = _zone(timezone)
+    if zone and "/" in zone.key:
+        city = zone.key.rsplit("/", 1)[1].replace("_", " ")
+        try:
+            r = _get_json("https://geocoding-api.open-meteo.com/v1/search?count=1&name="
+                          + urllib.parse.quote(city), timeout=10)["results"][0]
+            return (float(r["latitude"]), float(r["longitude"])), zone
+        except Exception:
+            pass
+    return None
+
+
+def stamp_text(dt: datetime | None = None, where=None) -> str:
+    """Season, time, temperature and sky: at MoMA, or at `where` (see locate)."""
+    coords, zone = where or (MOMA, ZoneInfo("America/New_York"))
+    dt = dt or datetime.now(zone)
+    try:
+        temp, sky = weather_now(coords)
     except Exception:            # no weather is better than no card
         return f"{season(dt)} {dt:%Y}, {dt:%H:%M}"
     return f"{season(dt)} {dt:%Y}, {dt:%H:%M}, {round(temp)}°C, {sky}"
