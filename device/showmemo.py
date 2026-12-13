@@ -163,7 +163,11 @@ def render(work: dict, art: Image.Image, stamp: str, variant: str = "title",
     read as one work cut up rather than as n cards of the same thing."""
     qr = qr_for(work["ObjectID"])
     probe = ImageDraw.Draw(Image.new("L", (8, 8)))
-    title, artist = work.get("Title") or "Untitled", work.get("Artist") or ""
+    # A visitor's drawing is not a catalogued work: it has no ObjectID worth
+    # printing, and an empty title stays empty rather than becoming "Untitled".
+    drawing = work.get("Kind") == "drawing"
+    title = work.get("Title") or ("" if drawing else "Untitled")
+    artist = work.get("Artist") or ""
     date = work.get("Date") or ""
     lead = piece is None or piece[0] == 1
 
@@ -177,6 +181,8 @@ def render(work: dict, art: Image.Image, stamp: str, variant: str = "title",
     stamp_h = len(sl) * (S_STAMP + 6)
     use_id = variant.startswith("id")            # bare ObjectID instead of a QR
     is_header = variant.startswith("header") or use_id
+    if drawing and use_id and not piece:
+        is_header = False                        # no number, so no header band
     top_rule = variant in ("header-top", "id-top")
     mark_h = S_ID if use_id else qr.size[1]
     head_h = mark_h + (RULE_ABOVE + 2 + RULE_BELOW if top_rule else 20) if is_header else 0
@@ -197,7 +203,9 @@ def render(work: dict, art: Image.Image, stamp: str, variant: str = "title",
     if piece:
         d.text((MARGIN, y), f"{piece[0]}/{piece[1]}", 0, font=font(REG, S_STAMP))
     if is_header:
-        if use_id:
+        if use_id and drawing:
+            pass                                 # a strip of a drawing: i/n only
+        elif use_id:
             d.text((WIDTH - MARGIN, y), str(work["ObjectID"]), 0,
                    font=font(REG, S_ID), anchor="ra")
         else:
