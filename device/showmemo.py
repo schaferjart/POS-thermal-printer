@@ -175,7 +175,8 @@ def render(work: dict, art: Image.Image, stamp: str, variant: str = "title",
     al = wrap(probe, artist, font(REG, S_ARTIST), cat_w) if lead else []
     sl = wrap(probe, stamp, font(REG, S_STAMP), INNER) if lead else []
 
-    cat_h = (len(tl) * (S_TITLE + 6) + len(al) * (S_ARTIST + 6) + (S_DATE + 6)
+    cat_h = (len(tl) * (S_TITLE + 6) + len(al) * (S_ARTIST + 6)
+             + ((S_DATE + 6) if date else 0)      # no date, no empty row
              if lead else 0)
     stamp_h = len(sl) * (S_STAMP + 6)
     use_id = variant.startswith("id")            # bare ObjectID instead of a QR

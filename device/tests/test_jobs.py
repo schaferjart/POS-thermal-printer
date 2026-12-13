@@ -93,6 +93,9 @@ def test_showmemo_card_from_data_url_with_own_stamp(monkeypatch):
     assert seen["stamp"] == "Winter 2026, 13:19, 4°C"      # one line, as sent
     # No catalogue number band: a shorter card.
     assert len(plain) == 1 and plain[0].height < numbered[0].height
+    # No date: its row is not kept empty.
+    undated = jobs.render(CFG, "showmemo", {**base, "date": ""}).images
+    assert undated[0].height < numbered[0].height
 
 
 def test_escpos_bytes_scale_and_cut():
